@@ -23,10 +23,11 @@ class Store:
             version = db.execute("PRAGMA user_version").fetchone()[0]
             if version > VERSION:
                 raise Unavailable("Database was written by a newer version")
+            # 所有 DDL 均为 IF NOT EXISTS：对老库幂等补建新增表与索引，不影响既有数据。
+            for statement in SCHEMA.split(";"):
+                if statement.strip():
+                    db.execute(statement)
             if version != VERSION:
-                for statement in SCHEMA.split(";"):
-                    if statement.strip():
-                        db.execute(statement)
                 db.execute(f"PRAGMA user_version={VERSION}")
 
     @contextmanager

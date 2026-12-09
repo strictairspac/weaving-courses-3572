@@ -55,6 +55,12 @@ def dispatch_get(service, actor, path, query):
         return {"events": service.events(actor, query_integer(query, "after", 0))}
     if path == "/v1/measurements":
         return service.measurements(actor, query_integer(query, "generation"))
+    if path == "/v1/handover":
+        old = query_integer(query, "old_generation", optional=True)
+        new = query_integer(query, "new_generation", optional=True)
+        if old is None and new is not None:
+            raise BusinessError("old_generation is required when new_generation is provided")
+        return service.handover(actor, old, new)
     raise Missing("No such endpoint")
 
 
@@ -65,6 +71,10 @@ def dispatch_post(service, actor, path, payload, key):
         return service.preview(actor, payload)
     if path == "/v1/feedback":
         return service.add_feedback(actor, payload)
+    if path == "/v1/completions/pending":
+        return service.register_pending(actor, payload)
+    if path == "/v1/completions/decide":
+        return service.decide_pending(actor, payload)
     commands = {"ingest", "stage", "publish", "rollback", "operate"}
     prefix = "/v1/"
     if path.startswith(prefix) and path[len(prefix):] in commands:

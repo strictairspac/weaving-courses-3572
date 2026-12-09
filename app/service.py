@@ -1,8 +1,8 @@
-from app import deltas, feedback, inventory, journal, observability, policies, release_checks, releases
+from app import completion, deltas, feedback, handover, inventory, journal, observability, policies, release_checks, releases
 from app.access import Actor
 from app.db import Store
 from app.domain.contracts import COMMANDS, DEMOS, OTHER_POLICY, POLICY, PROFILE, RECORDS
-from app.errors import BusinessError
+from app.errors import BusinessError, Missing
 from app.jsoncodec import integer, object_value
 import platform
 from app.mutations import operate
@@ -75,6 +75,32 @@ class CatalogService:
         actor.require("feedback")
         with self.store.transaction(write=True) as db:
             return feedback.record(db, actor.name, payload)
+
+    def register_pending(self, actor, payload):
+        actor.require("feedback")
+        with self.store.transaction(write=True) as db:
+            return completion.register_pending(db, actor.name, payload)
+
+    def decide_pending(self, actor, payload):
+        actor.require("feedback")
+        with self.store.transaction(write=True) as db:
+            return completion.decide_pact(db, actor.name, payload)
+
+    def handover(self, actor, old_generation, new_generation=None):
+        # 交班结果供并发查询，属于只读检索能力，三个角色都可访问。
+        actor.require("search")
+        with self.store.transaction() as db:
+            current = releases.active(db)
+            if current is None:
+                raise Missing("Publish a catalog before reading the handover report")
+            if new_generation is None:
+                new_generation = current["generation"]
+            if old_generation is None:
+                target = releases.get_release(db, new_generation)
+                if target["parent"] is None:
+                    raise Missing("The target release has no previous version to compare")
+                old_generation = target["parent"]
+            return handover.handover(db, old_generation, new_generation)
 
     def edit(self, actor, action, body, key):
         actor.require("publish" if action in {"publish", "rollback"} else

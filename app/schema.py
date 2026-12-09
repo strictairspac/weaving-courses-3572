@@ -76,6 +76,19 @@ CREATE TABLE IF NOT EXISTS responses (
     created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (impression, item, event)
 );
+-- 待确认完成约定：注册时绑定推荐发生的 generation，晚到确认仍归回该版本。
+CREATE TABLE IF NOT EXISTS completion_pacts (
+    key TEXT PRIMARY KEY,
+    actor TEXT NOT NULL,
+    impression TEXT NOT NULL,
+    generation INTEGER NOT NULL,
+    item TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,
+    state TEXT NOT NULL CHECK(state IN ('pending','completed','rejected')),
+    created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    decided TEXT
+);
+CREATE INDEX IF NOT EXISTS pacts_generation ON completion_pacts(generation, state);
 CREATE INDEX IF NOT EXISTS changes_by_document ON changes(document_id, change_no DESC);
 CREATE INDEX IF NOT EXISTS impression_actor ON impressions(actor, generation);
 CREATE INDEX IF NOT EXISTS journal_generation ON journal(generation, event DESC);

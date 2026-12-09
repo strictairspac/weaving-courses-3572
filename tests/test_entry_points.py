@@ -73,6 +73,49 @@ class HttpTests(CatalogCase):
         status, _, _ = self.request("GET", "/v1/audit?after=1&after=2", PUBLISH_TOKEN)
         self.assertEqual(status, 400)
 
+    def test_completion_pact_and_handover_over_http(self):
+        query, expected = nonempty_example()
+        _, _, observed = self.request("POST", "/v1/search", VIEW_TOKEN,
+                                      {"query": query, "observe": True})
+        pending = {"impression_id": observed["impression_id"], "item_id": expected}
+        status, _, first = self.request("POST", "/v1/completions/pending", VIEW_TOKEN, pending)
+        self.assertEqual(status, 200)
+        self.assertEqual(first["state"], "pending")
+        # 重试只生效一次：相同请求回放同一约定。
+        _, _, replay = self.request("POST", "/v1/completions/pending", VIEW_TOKEN, pending)
+        self.assertTrue(replay["replay"])
+        decide = {"request_key": first["request_key"], "decision": "completed"}
+        status, _, decided = self.request("POST", "/v1/completions/decide", VIEW_TOKEN, decide)
+        self.assertEqual((status, decided["recorded"]), (200, True))
+        _, _, again = self.request("POST", "/v1/completions/decide", VIEW_TOKEN, decide)
+        self.assertFalse(again["recorded"])
+        # 发布一个新代次作为“新版”，交班报告默认取当前发布与其父代。
+        from app.domain.contracts import POLICY
+        sstatus, _, staged = self.request("POST", "/v1/stage", PUBLISH_TOKEN,
+                                          {"policy": {**POLICY, "fresh_days": 14}},
+                                          {"Idempotency-Key": "http-stage-1"})
+        self.assertEqual(sstatus, 200, staged)
+        pstatus, _, published = self.request(
+            "POST", "/v1/publish", PUBLISH_TOKEN,
+            {"revision": staged["revision"], "expected_generation": self.generation},
+            {"Idempotency-Key": "http-publish-1"})
+        self.assertEqual(pstatus, 200, published)
+        new_generation = published["generation"]
+        status, _, report = self.request("GET", "/v1/handover", VIEW_TOKEN)
+        self.assertEqual(status, 200)
+        self.assertEqual((report["old_generation"], report["new_generation"]),
+                         (self.generation, new_generation))
+        self.assertIn(report["scheduling"]["action"], {"select", "select_either", "hold"})
+        # 完成回执归回推荐时的旧代次 self.generation，回话后再查可见变化。
+        self.assertEqual(report["old"]["completed"], 1)
+        self.assertEqual(report["old"]["pacts"]["completed"], 1)
+        status, _, bad = self.request("GET", "/v1/handover?new_generation=1", VIEW_TOKEN)
+        self.assertEqual(status, 400)
+        self.assertIn("error", bad)
+
+    def test_handover_requires_authentication(self):
+        self.assertEqual(self.request("GET", "/v1/handover")[0], 401)
+
 
 class CliTests(CatalogCase):
     def run_cli(self, *args, input_json=None):

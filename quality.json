@@ -97,6 +97,25 @@
       ]
     },
     {
+      "name": "精确成效、待确认回执与交班排课",
+      "paths": [
+        "app/rates.py",
+        "app/completion.py",
+        "app/handover.py"
+      ],
+      "tests": [
+        "tests/test_handover.py::RateTests.test_display_rounds_equal_but_exact_compare_distinguishes",
+        "tests/test_handover.py::HandoverTests.test_exact_verdict_picks_higher_version_despite_equal_display",
+        "tests/test_handover.py::HandoverTests.test_pending_holds_when_confirmation_can_flip_the_class_choice",
+        "tests/test_handover.py::HandoverTests.test_pending_that_cannot_change_winner_still_selects",
+        "tests/test_handover.py::HandoverTests.test_deciding_late_completion_returns_and_flips_to_select_new",
+        "tests/test_handover.py::HandoverTests.test_late_completion_keeps_attribution_to_recommended_release",
+        "tests/test_handover.py::HandoverTests.test_decide_retry_applies_once_and_replay_records_nothing",
+        "tests/test_handover.py::HandoverTests.test_eight_concurrent_handover_queries_finish_under_250ms",
+        "tests/test_entry_points.py::HttpTests.test_completion_pact_and_handover_over_http"
+      ]
+    },
+    {
       "name": "领域检索与履约",
       "paths": [
         "app/service.py",
@@ -153,6 +172,22 @@
     {
       "risk": "游标翻页期间的新变化打乱当前批次复核",
       "test": "tests/test_deltas.py::DeltaTests.test_page_bounds_do_not_move_with_new_writes"
+    },
+    {
+      "risk": "完成率四舍五入后差异被抹平，把新版更高误报成持平导致选错整班课",
+      "test": "tests/test_handover.py::RateTests.test_display_rounds_equal_but_exact_compare_distinguishes"
+    },
+    {
+      "risk": "有待确认学员时立刻定版，晚到的完成可能翻转两版高低",
+      "test": "tests/test_handover.py::HandoverTests.test_pending_holds_when_confirmation_can_flip_the_class_choice"
+    },
+    {
+      "risk": "晚到完成记到最新代次，污染推荐时版本的成效口径",
+      "test": "tests/test_handover.py::HandoverTests.test_late_completion_keeps_attribution_to_recommended_release"
+    },
+    {
+      "risk": "确认请求重试重复写完成回执、重复记审计",
+      "test": "tests/test_handover.py::HandoverTests.test_decide_retry_applies_once_and_replay_records_nothing"
     }
   ]
 }
